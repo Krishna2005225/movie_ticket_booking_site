@@ -1,0 +1,225 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CineBook - Book Movie Tickets Online</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar" id="navbar">
+    <div class="container">
+      <div class="nav-brand"><a href="/">CineBook</a></div>
+      <div class="nav-links" id="nav-links">
+        <a href="/" class="active">Home</a>
+        <a href="/movies/">Movies</a>
+        <a href="/my-bookings/" id="nav-my-bookings-link">My Bookings</a>
+      </div>
+      <div id="nav-auth" class="nav-user" style="display:flex; gap:12px;">
+        <a href="/login/" class="btn btn-outline btn-sm">Log In</a>
+        <a href="/register/" class="btn btn-primary btn-sm">Sign Up</a>
+      </div>
+      <div id="nav-user" class="nav-user" style="display:none;">
+        <div class="nav-user-menu">
+          <button class="nav-user-btn" id="nav-user-btn">
+            <span class="avatar"></span>
+            <span class="user-name"></span>
+          </button>
+          <div class="nav-dropdown" id="nav-dropdown">
+            <a href="/profile/">Profile</a>
+            <a href="/my-bookings/">My Bookings</a>
+            <a href="/admin/" id="nav-admin-link" style="display:none;">Admin Dashboard</a>
+            <div class="divider"></div>
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+      <button class="nav-mobile-toggle" id="nav-mobile-toggle">&#9776;</button>
+    </div>
+  </nav>
+
+  <div class="page-content">
+    <div id="hero-section"></div>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Now Showing</h2>
+          <a href="/movies/" class="btn btn-ghost">View All</a>
+        </div>
+        <div id="now-showing-grid" class="movie-grid"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Upcoming Movies</h2>
+        </div>
+        <div id="upcoming-grid" class="movie-grid"></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Browse by Genre</h2>
+        </div>
+        <div id="genre-filters" class="filter-bar" style="margin-bottom:30px;"></div>
+        <div id="genre-movie-grid" class="movie-grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-content">
+        <div class="footer-brand">
+          <a href="/">CineBook</a>
+          <p>Your one-stop destination for booking movie tickets online. Fast, easy, and secure.</p>
+        </div>
+        <div class="footer-column">
+          <h4>Quick Links</h4>
+          <a href="/">Home</a>
+          <a href="/movies/">Movies</a>
+          <a href="/my-bookings/">My Bookings</a>
+        </div>
+        <div class="footer-column">
+          <h4>Genres</h4>
+          <a href="/movies/?genre=Action">Action</a>
+          <a href="/movies/?genre=Comedy">Comedy</a>
+          <a href="/movies/?genre=Drama">Drama</a>
+          <a href="/movies/?genre=Sci-Fi">Sci-Fi</a>
+        </div>
+        <div class="footer-column">
+          <h4>Support</h4>
+          <a href="#">Help Center</a>
+          <a href="#">Terms of Service</a>
+          <a href="#">Privacy Policy</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 CineBook. All rights reserved.</span>
+        <span>Made for movie lovers</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="spinner-overlay" id="spinner-overlay">
+    <div class="spinner"></div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    var allMovies = [];
+    var genres = ['Action', 'Comedy', 'Sci-Fi', 'Drama', 'Horror', 'Thriller', 'Romance', 'Animation', 'Adventure', 'Fantasy'];
+
+    function renderMovieCard(movie) {
+      var posterHtml = movie.poster
+        ? '<img src="' + escapeHtml(movie.poster) + '" alt="' + escapeHtml(movie.title) + '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'"><div class="poster-placeholder" style="display:none;">&#127916;</div>'
+        : '<div class="poster-placeholder">&#127916;</div>';
+      return '<a href="/movie/' + movie._id + '/" class="movie-card">' +
+        '<div class="poster">' + posterHtml +
+        '<div class="poster-overlay"><button class="btn btn-primary btn-sm w-full">View Details</button></div>' +
+        '</div>' +
+        '<div class="card-info">' +
+        '<h3>' + escapeHtml(movie.title) + '</h3>' +
+        '<div class="card-meta">' +
+        '<span class="genre">' + escapeHtml(movie.genre) + '</span>' +
+        (movie.rating ? '<span class="rating">' + escapeHtml(movie.rating) + '</span>' : '') +
+        '</div></div></a>';
+    }
+
+    function renderHero(movie) {
+      if (!movie) return;
+      var bannerStyle = movie.banner
+        ? 'background-image:url(\'' + escapeHtml(movie.banner) + '\')'
+        : (movie.poster ? 'background-image:url(\'' + escapeHtml(movie.poster) + '\')' : 'background:var(--secondary)');
+      var html = '<div class="hero-banner" style="' + bannerStyle + ';">' +
+        '<div class="hero-content">' +
+        '<h1>' + escapeHtml(movie.title) + '</h1>' +
+        '<div class="hero-meta">' +
+        (movie.rating ? '<span class="rating-badge">&#9733; ' + escapeHtml(movie.rating) + '</span>' : '') +
+        (movie.genre ? '<span>' + escapeHtml(movie.genre) + '</span>' : '') +
+        (movie.language ? '<span>' + escapeHtml(movie.language) + '</span>' : '') +
+        (movie.duration ? '<span>' + escapeHtml(movie.duration) + '</span>' : '') +
+        '</div>' +
+        (movie.description ? '<p>' + escapeHtml(movie.description) + '</p>' : '') +
+        '<div class="hero-actions">' +
+        '<a href="/movie/' + movie._id + '/" class="btn btn-primary">Book Tickets</a>' +
+        (movie.trailer ? '<button class="btn btn-outline" onclick="playTrailer(\'' + escapeHtml(movie.trailer) + '\')">Watch Trailer</button>' : '') +
+        '</div></div></div>';
+      document.getElementById('hero-section').innerHTML = html;
+    }
+
+    function playTrailer(url) {
+      var match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([^&?#]+)/);
+      if (match) {
+        window.open('https://www.youtube.com/watch?v=' + match[1], '_blank');
+      } else {
+        window.open(url, '_blank');
+      }
+    }
+
+    function renderGenreFilters() {
+      var html = '<button class="btn btn-primary btn-sm genre-btn active-genre" data-genre="">All</button>';
+      genres.forEach(function(g) {
+        html += '<button class="btn btn-outline btn-sm genre-btn" data-genre="' + g + '">' + g + '</button>';
+      });
+      document.getElementById('genre-filters').innerHTML = html;
+      document.querySelectorAll('.genre-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          document.querySelectorAll('.genre-btn').forEach(function(b) {
+            b.classList.remove('btn-primary', 'active-genre');
+            b.classList.add('btn-outline');
+          });
+          this.classList.add('btn-primary', 'active-genre');
+          this.classList.remove('btn-outline');
+          filterByGenre(this.getAttribute('data-genre'));
+        });
+      });
+    }
+
+    function filterByGenre(genre) {
+      var grid = document.getElementById('genre-movie-grid');
+      var filtered = genre ? allMovies.filter(function(m) { return m.genre === genre; }) : allMovies;
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div class="empty-state"><div class="icon">&#127916;</div><h3>No movies found</h3><p>No movies available for this genre yet.</p></div>';
+      } else {
+        grid.innerHTML = filtered.map(renderMovieCard).join('');
+      }
+    }
+
+    function loadMovies() {
+      apiGet('/api/movies')
+        .then(function(data) {
+          allMovies = data.movies || [];
+          var heroMovie = allMovies.length > 0 ? allMovies[Math.floor(Math.random() * allMovies.length)] : null;
+          renderHero(heroMovie);
+          var nowShowing = allMovies.slice(0, 8);
+          document.getElementById('now-showing-grid').innerHTML = nowShowing.length > 0
+            ? nowShowing.map(renderMovieCard).join('')
+            : '<div class="empty-state"><div class="icon">&#127916;</div><h3>No movies yet</h3><p>Check back soon for the latest releases.</p></div>';
+          var upcoming = allMovies.filter(function(m) {
+            if (!m.releaseDate) return false;
+            return new Date(m.releaseDate) > new Date();
+          }).slice(0, 8);
+          document.getElementById('upcoming-grid').innerHTML = upcoming.length > 0
+            ? upcoming.map(renderMovieCard).join('')
+            : '<div class="empty-state"><div class="icon">&#128197;</div><h3>No upcoming movies</h3><p>Stay tuned for upcoming releases.</p></div>';
+          renderGenreFilters();
+          filterByGenre('');
+        })
+        .catch(function(err) {
+          showToast(err.error || 'Failed to load movies', 'error');
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      loadMovies();
+    });
+  </script>
+</body>
+</html>

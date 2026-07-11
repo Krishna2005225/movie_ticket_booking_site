@@ -1,0 +1,216 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile - CineBook</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar" id="navbar">
+    <div class="container">
+      <div class="nav-brand"><a href="/">CineBook</a></div>
+      <div class="nav-links" id="nav-links">
+        <a href="/">Home</a>
+        <a href="/movies/">Movies</a>
+        <a href="/my-bookings/" id="nav-my-bookings-link">My Bookings</a>
+      </div>
+      <div id="nav-auth" class="nav-user" style="display:flex; gap:12px;">
+        <a href="/login/" class="btn btn-outline btn-sm">Log In</a>
+        <a href="/register/" class="btn btn-primary btn-sm">Sign Up</a>
+      </div>
+      <div id="nav-user" class="nav-user" style="display:none;">
+        <div class="nav-user-menu">
+          <button class="nav-user-btn" id="nav-user-btn">
+            <span class="avatar"></span>
+            <span class="user-name"></span>
+          </button>
+          <div class="nav-dropdown" id="nav-dropdown">
+            <a href="/profile/">Profile</a>
+            <a href="/my-bookings/">My Bookings</a>
+            <div class="divider"></div>
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+      <button class="nav-mobile-toggle" id="nav-mobile-toggle">&#9776;</button>
+    </div>
+  </nav>
+
+  <div class="page-content">
+    <div class="profile-page">
+      <div class="container">
+        <div id="profile-content">
+          <div class="page-loader"><div class="spinner"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>&copy; 2026 CineBook. All rights reserved.</span>
+        <span>Made for movie lovers</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    var profileData = null;
+
+    function renderProfile(user) {
+      profileData = user;
+      var initials = getInitials(user.name);
+
+      var html = '<div class="profile-header">' +
+        '<div class="profile-avatar">' + initials + '</div>' +
+        '<h1>' + escapeHtml(user.name) + '</h1>' +
+        '<p class="email">' + escapeHtml(user.email) + '</p>' +
+        (user.role ? '<span class="badge badge-' + user.role + '" style="margin-top:8px;">' + escapeHtml(user.role) + '</span>' : '') +
+        '</div>';
+
+      html += '<div class="profile-forms">' +
+        '<div class="profile-form-card">' +
+        '<h3>Update Profile</h3>' +
+        '<div class="auth-error" id="profile-error"></div>' +
+        '<div class="auth-error" id="profile-success" style="background:rgba(70,211,105,0.1);border-color:rgba(70,211,105,0.3);color:var(--success);"></div>' +
+        '<form id="profile-form" onsubmit="return updateProfile(event)">' +
+        '<div class="form-group">' +
+        '<label for="profile-name">Full Name</label>' +
+        '<input type="text" id="profile-name" class="form-control" value="' + escapeHtml(user.name) + '" required>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '<label for="profile-email">Email Address</label>' +
+        '<input type="email" id="profile-email" class="form-control" value="' + escapeHtml(user.email) + '" required>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '<label for="profile-phone">Phone Number</label>' +
+        '<input type="tel" id="profile-phone" class="form-control" value="' + escapeHtml(user.phone || '') + '">' +
+        '</div>' +
+        '<button type="submit" class="btn btn-primary" id="profile-btn">Save Changes</button>' +
+        '</form></div>';
+
+      html += '<div class="profile-form-card">' +
+        '<h3>Change Password</h3>' +
+        '<div class="auth-error" id="password-error"></div>' +
+        '<div class="auth-error" id="password-success" style="background:rgba(70,211,105,0.1);border-color:rgba(70,211,105,0.3);color:var(--success);"></div>' +
+        '<form id="password-form" onsubmit="return changePassword(event)">' +
+        '<div class="form-group">' +
+        '<label for="old-password">Current Password</label>' +
+        '<input type="password" id="old-password" class="form-control" placeholder="Enter current password" required>' +
+        '</div>' +
+        '<div class="form-group">' +
+        '<label for="new-password">New Password</label>' +
+        '<input type="password" id="new-password" class="form-control" placeholder="Enter new password" required minlength="6">' +
+        '</div>' +
+        '<div class="form-group">' +
+        '<label for="confirm-password">Confirm New Password</label>' +
+        '<input type="password" id="confirm-password" class="form-control" placeholder="Confirm new password" required minlength="6">' +
+        '</div>' +
+        '<button type="submit" class="btn btn-primary" id="password-btn">Change Password</button>' +
+        '</form></div></div>';
+
+      document.getElementById('profile-content').innerHTML = html;
+      document.title = 'My Profile - CineBook';
+    }
+
+    function updateProfile(e) {
+      e.preventDefault();
+      var name = document.getElementById('profile-name').value.trim();
+      var email = document.getElementById('profile-email').value.trim();
+      var phone = document.getElementById('profile-phone').value.trim();
+      var errorEl = document.getElementById('profile-error');
+      var successEl = document.getElementById('profile-success');
+      var btn = document.getElementById('profile-btn');
+
+      errorEl.classList.remove('show');
+      successEl.classList.remove('show');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      apiPut('/api/profile/update', { name: name, email: email, phone: phone })
+        .then(function(data) {
+          profileData = data.user;
+          saveAuth(getToken(), data.user);
+          updateNavigation();
+          successEl.textContent = 'Profile updated successfully!';
+          successEl.classList.add('show');
+          btn.disabled = false;
+          btn.textContent = 'Save Changes';
+        })
+        .catch(function(err) {
+          errorEl.textContent = err.error || 'Failed to update profile.';
+          errorEl.classList.add('show');
+          btn.disabled = false;
+          btn.textContent = 'Save Changes';
+        });
+
+      return false;
+    }
+
+    function changePassword(e) {
+      e.preventDefault();
+      var oldPassword = document.getElementById('old-password').value;
+      var newPassword = document.getElementById('new-password').value;
+      var confirmPassword = document.getElementById('confirm-password').value;
+      var errorEl = document.getElementById('password-error');
+      var successEl = document.getElementById('password-success');
+      var btn = document.getElementById('password-btn');
+
+      errorEl.classList.remove('show');
+      successEl.classList.remove('show');
+
+      if (newPassword !== confirmPassword) {
+        errorEl.textContent = 'New passwords do not match.';
+        errorEl.classList.add('show');
+        return false;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Changing...';
+
+      apiPut('/api/profile/change-password', { oldPassword: oldPassword, newPassword: newPassword })
+        .then(function(data) {
+          successEl.textContent = 'Password changed successfully!';
+          successEl.classList.add('show');
+          document.getElementById('old-password').value = '';
+          document.getElementById('new-password').value = '';
+          document.getElementById('confirm-password').value = '';
+          btn.disabled = false;
+          btn.textContent = 'Change Password';
+        })
+        .catch(function(err) {
+          errorEl.textContent = err.error || 'Failed to change password.';
+          errorEl.classList.add('show');
+          btn.disabled = false;
+          btn.textContent = 'Change Password';
+        });
+
+      return false;
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      if (!isLoggedIn()) {
+        window.location.href = '/login/';
+        return;
+      }
+
+      apiGet('/api/profile')
+        .then(function(data) {
+          renderProfile(data.user);
+        })
+        .catch(function(err) {
+          document.getElementById('profile-content').innerHTML =
+            '<div class="empty-state"><div class="icon">&#9888;</div>' +
+            '<h3>Error loading profile</h3>' +
+            '<p>' + escapeHtml(err.error || 'Something went wrong.') + '</p>' +
+            '<a href="/" class="btn btn-primary mt-2">Go Home</a></div>';
+        });
+    });
+  </script>
+</body>
+</html>

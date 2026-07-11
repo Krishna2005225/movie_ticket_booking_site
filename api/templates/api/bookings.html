@@ -1,0 +1,137 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Bookings - CineBook</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar" id="navbar">
+    <div class="container">
+      <div class="nav-brand"><a href="/">CineBook</a></div>
+      <div class="nav-links" id="nav-links">
+        <a href="/">Home</a>
+        <a href="/movies/">Movies</a>
+        <a href="/my-bookings/" class="active" id="nav-my-bookings-link">My Bookings</a>
+      </div>
+      <div id="nav-auth" class="nav-user" style="display:flex; gap:12px;">
+        <a href="/login/" class="btn btn-outline btn-sm">Log In</a>
+        <a href="/register/" class="btn btn-primary btn-sm">Sign Up</a>
+      </div>
+      <div id="nav-user" class="nav-user" style="display:none;">
+        <div class="nav-user-menu">
+          <button class="nav-user-btn" id="nav-user-btn">
+            <span class="avatar"></span>
+            <span class="user-name"></span>
+          </button>
+          <div class="nav-dropdown" id="nav-dropdown">
+            <a href="/profile/">Profile</a>
+            <a href="/my-bookings/">My Bookings</a>
+            <div class="divider"></div>
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+      <button class="nav-mobile-toggle" id="nav-mobile-toggle">&#9776;</button>
+    </div>
+  </nav>
+
+  <div class="page-content">
+    <section class="section">
+      <div class="container">
+        <h1 style="margin-bottom:30px;">My Bookings</h1>
+        <div id="bookings-container"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>&copy; 2026 CineBook. All rights reserved.</span>
+        <span>Made for movie lovers</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    function renderBookingCard(booking) {
+      var seatsStr = (booking.seats || []).join(', ');
+      return '<div class="booking-card" id="booking-' + booking._id + '">' +
+        '<div class="booking-card-header">' +
+        '<div><h3>' + escapeHtml(booking.movieTitle || 'Movie') + '</h3>' +
+        '<p class="text-muted" style="margin:0;font-size:0.85rem;">Booking ID: ' + escapeHtml(booking._id) + '</p></div>' +
+        '<div>' + statusBadge(booking.status) + '</div></div>' +
+        '<div class="booking-card-body">' +
+        '<div class="detail-item"><div class="label">Theatre</div><div class="value">' + escapeHtml(booking.theatreName || 'N/A') + '</div></div>' +
+        '<div class="detail-item"><div class="label">Date</div><div class="value">' + formatDate(booking.showDate) + '</div></div>' +
+        '<div class="detail-item"><div class="label">Time</div><div class="value">' + escapeHtml(booking.showTime || 'N/A') + '</div></div>' +
+        '<div class="detail-item"><div class="label">Seats</div><div class="value">' + escapeHtml(seatsStr) + '</div></div>' +
+        '<div class="detail-item"><div class="label">Payment</div><div class="value">' + escapeHtml(booking.paymentMethod || 'N/A') + '</div></div>' +
+        '<div class="detail-item"><div class="label">Booked On</div><div class="value">' + formatDateTime(booking.createdAt) + '</div></div>' +
+        '</div>' +
+        '<div class="booking-card-footer">' +
+        '<span class="total">' + formatPrice(booking.totalAmount) + '</span>' +
+        '<div class="flex gap-1">' +
+        (booking.status === 'Confirmed'
+          ? '<button class="btn btn-outline btn-sm" onclick="downloadTicket(\'' + escapeHtml(booking._id) + '\')">Download Ticket</button>' +
+            '<button class="btn btn-danger btn-sm" onclick="cancelBooking(\'' + escapeHtml(booking._id) + '\')">Cancel</button>'
+          : '') +
+        '</div></div></div>';
+    }
+
+    function cancelBooking(bookingId) {
+      if (!confirm('Are you sure you want to cancel this booking?')) return;
+
+      apiPut('/api/bookings/' + bookingId, { status: 'Cancelled' })
+        .then(function(data) {
+          showToast('Booking cancelled successfully', 'success');
+          loadBookings();
+        })
+        .catch(function(err) {
+          showToast(err.error || 'Failed to cancel booking', 'error');
+        });
+    }
+
+    function downloadTicket(bookingId) {
+      showToast('Ticket download will be available soon', 'info');
+    }
+
+    function loadBookings() {
+      if (!isLoggedIn()) {
+        window.location.href = '/login/';
+        return;
+      }
+
+      var container = document.getElementById('bookings-container');
+      container.innerHTML = renderPageLoader();
+
+      apiGet('/api/bookings')
+        .then(function(data) {
+          var bookings = data.bookings || [];
+          if (bookings.length === 0) {
+            container.innerHTML = '<div class="empty-state"><div class="icon">&#128179;</div>' +
+              '<h3>No bookings yet</h3>' +
+              '<p>You haven\'t booked any tickets yet. Start exploring movies!</p>' +
+              '<a href="/movies/" class="btn btn-primary">Browse Movies</a></div>';
+          } else {
+            container.innerHTML = bookings.map(renderBookingCard).join('');
+          }
+        })
+        .catch(function(err) {
+          container.innerHTML = '<div class="empty-state"><div class="icon">&#9888;</div>' +
+            '<h3>Error loading bookings</h3>' +
+            '<p>' + escapeHtml(err.error || 'Something went wrong.') + '</p></div>';
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      loadBookings();
+    });
+  </script>
+</body>
+</html>

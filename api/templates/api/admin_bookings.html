@@ -1,0 +1,280 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Bookings - CineBook Admin</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar" id="navbar">
+    <div class="container">
+      <div class="nav-brand"><a href="/">CineBook</a></div>
+      <div class="nav-links" id="nav-links">
+        <a href="/">Home</a>
+        <a href="/movies/">Movies</a>
+        <a href="/my-bookings/">My Bookings</a>
+      </div>
+      <div id="nav-auth" class="nav-user" style="display:flex; gap:12px;">
+        <a href="/login/" class="btn btn-outline btn-sm">Log In</a>
+        <a href="/register/" class="btn btn-primary btn-sm">Sign Up</a>
+      </div>
+      <div id="nav-user" class="nav-user" style="display:none;">
+        <div class="nav-user-menu">
+          <button class="nav-user-btn" id="nav-user-btn">
+            <span class="avatar"></span>
+            <span class="user-name"></span>
+          </button>
+          <div class="nav-dropdown" id="nav-dropdown">
+            <a href="/profile/">Profile</a>
+            <a href="/my-bookings/">My Bookings</a>
+            <a href="/admin/" id="nav-admin-link" style="display:none;">Admin Dashboard</a>
+            <div class="divider"></div>
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+      <button class="nav-mobile-toggle" id="nav-mobile-toggle">&#9776;</button>
+    </div>
+  </nav>
+
+  <div class="admin-layout">
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <div class="sidebar-nav">
+        <a href="/admin/"><span class="icon">&#9632;</span> Dashboard</a>
+        <a href="/admin/movies/"><span class="icon">&#127916;</span> Movies</a>
+        <a href="/admin/theatres/"><span class="icon">&#127966;</span> Theatres</a>
+        <a href="/admin/shows/"><span class="icon">&#9200;</span> Shows</a>
+        <a href="/admin/bookings/" class="active"><span class="icon">&#128179;</span> Bookings</a>
+        <a href="/admin/users/"><span class="icon">&#128100;</span> Users</a>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="admin-page-header">
+        <h1>Booking Management</h1>
+        <div class="flex items-center gap-1">
+          <button class="btn btn-outline btn-sm" onclick="toggleSidebarMobile()">&#9776; Menu</button>
+        </div>
+      </div>
+
+      <div class="search-filter-bar">
+        <div class="search-bar">
+          <span class="search-icon">&#128269;</span>
+          <input type="text" id="search-input" placeholder="Search by user or movie...">
+        </div>
+        <div class="filter-bar">
+          <select id="status-filter">
+            <option value="">All Statuses</option>
+            <option value="Confirmed">Confirmed</option>
+            <option value="Pending">Pending</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="admin-table-card">
+        <div class="table-wrapper" id="bookings-table-body">
+          <div class="page-loader"><div class="spinner"></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="booking-detail-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Booking Details</h3>
+        <button class="modal-close" onclick="closeModal('booking-detail-modal')">&times;</button>
+      </div>
+      <div class="modal-body" id="booking-detail-content">
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="booking-status-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Update Booking Status</h3>
+        <button class="modal-close" onclick="closeModal('booking-status-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="status-booking-id">
+        <div class="form-group">
+          <label>Status</label>
+          <select id="new-booking-status" class="form-control">
+            <option value="Confirmed">Confirmed</option>
+            <option value="Pending">Pending</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline btn-sm" onclick="closeModal('booking-status-modal')">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="status-save-btn" onclick="saveBookingStatus()">Update Status</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="spinner-overlay" id="spinner-overlay"><div class="spinner"></div></div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    var allBookings = [];
+    var searchTimeout = null;
+
+    function toggleSidebarMobile() {
+      document.getElementById('admin-sidebar').classList.toggle('open');
+    }
+
+    function loadBookings() {
+      if (!isLoggedIn() || !isAdmin()) {
+        window.location.href = '/login/';
+        return;
+      }
+
+      var container = document.getElementById('bookings-table-body');
+      container.innerHTML = renderPageLoader();
+
+      apiGet('/api/bookings')
+        .then(function(data) {
+          allBookings = data.bookings || [];
+          renderFiltered();
+        })
+        .catch(function(err) {
+          container.innerHTML = '<div class="empty-state"><div class="icon">&#9888;</div><h3>Error loading bookings</h3><p>' + escapeHtml(err.error || 'Something went wrong.') + '</p></div>';
+        });
+    }
+
+    function renderFiltered() {
+      var search = document.getElementById('search-input').value.trim().toLowerCase();
+      var statusFilter = document.getElementById('status-filter').value;
+
+      var filtered = allBookings.filter(function(b) {
+        var matchesSearch = !search ||
+          (b.userName || '').toLowerCase().indexOf(search) !== -1 ||
+          (b.movieTitle || '').toLowerCase().indexOf(search) !== -1 ||
+          (b._id || '').toLowerCase().indexOf(search) !== -1;
+        var matchesStatus = !statusFilter || b.status === statusFilter;
+        return matchesSearch && matchesStatus;
+      });
+
+      renderTable(filtered);
+    }
+
+    function renderTable(bookings) {
+      var container = document.getElementById('bookings-table-body');
+      if (bookings.length === 0) {
+        container.innerHTML = '<div class="empty-state"><div class="icon">&#128179;</div><h3>No bookings found</h3><p>No bookings match your filters.</p></div>';
+        return;
+      }
+      var html = '<table class="admin-table"><thead><tr>' +
+        '<th>User</th><th>Movie</th><th>Theatre</th><th>Date</th><th>Time</th><th>Seats</th><th>Amount</th><th>Payment</th><th>Status</th><th>Actions</th>' +
+        '</tr></thead><tbody>';
+      bookings.forEach(function(b) {
+        var seatsStr = (b.seats || []).join(', ');
+        html += '<tr>' +
+          '<td class="font-medium">' + escapeHtml(b.userName || '-') + '</td>' +
+          '<td>' + escapeHtml(b.movieTitle || '-') + '</td>' +
+          '<td>' + escapeHtml(b.theatreName || '-') + '</td>' +
+          '<td>' + formatDate(b.showDate) + '</td>' +
+          '<td>' + escapeHtml(b.showTime || '-') + '</td>' +
+          '<td>' + escapeHtml(seatsStr) + '</td>' +
+          '<td class="font-bold">' + formatPrice(b.totalAmount) + '</td>' +
+          '<td>' + escapeHtml(b.paymentMethod || '-') + '</td>' +
+          '<td>' + statusBadge(b.status) + '</td>' +
+          '<td class="actions">' +
+          '<button class="btn btn-outline btn-sm" onclick="viewBooking(\'' + b._id + '\')">View</button>' +
+          '<button class="btn btn-outline btn-sm" onclick="openStatusModal(\'' + b._id + '\', \'' + escapeHtml(b.status) + '\')">Status</button>' +
+          (b.status !== 'Cancelled' ? '<button class="btn btn-danger btn-sm" onclick="cancelBooking(\'' + b._id + '\')">Cancel</button>' : '') +
+          '</td></tr>';
+      });
+      html += '</tbody></table>';
+      container.innerHTML = html;
+    }
+
+    function viewBooking(id) {
+      var booking = allBookings.find(function(b) { return b._id === id; });
+      if (!booking) return;
+
+      var seatsStr = (booking.seats || []).join(', ');
+      var html = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">' +
+        '<div class="form-group"><label>Booking ID</label><div class="form-control" style="cursor:default;">' + escapeHtml(booking._id) + '</div></div>' +
+        '<div class="form-group"><label>User</label><div class="form-control" style="cursor:default;">' + escapeHtml(booking.userName || '-') + '</div></div>' +
+        '<div class="form-group"><label>Movie</label><div class="form-control" style="cursor:default;">' + escapeHtml(booking.movieTitle || '-') + '</div></div>' +
+        '<div class="form-group"><label>Theatre</label><div class="form-control" style="cursor:default;">' + escapeHtml(booking.theatreName || '-') + '</div></div>' +
+        '<div class="form-group"><label>Show Date</label><div class="form-control" style="cursor:default;">' + formatDate(booking.showDate) + '</div></div>' +
+        '<div class="form-group"><label>Show Time</label><div class="form-control" style="cursor:default;">' + escapeHtml(booking.showTime || '-') + '</div></div>' +
+        '<div class="form-group"><label>Seats</label><div class="form-control" style="cursor:default;">' + escapeHtml(seatsStr) + '</div></div>' +
+        '<div class="form-group"><label>Payment</label><div class="form-control" style="cursor:default;">' + escapeHtml(booking.paymentMethod || '-') + '</div></div>' +
+        '<div class="form-group"><label>Total Amount</label><div class="form-control" style="cursor:default;font-weight:700;color:var(--primary);">' + formatPrice(booking.totalAmount) + '</div></div>' +
+        '<div class="form-group"><label>Status</label><div class="form-control" style="cursor:default;">' + statusBadge(booking.status) + '</div></div>' +
+        '<div class="form-group"><label>Booked On</label><div class="form-control" style="cursor:default;">' + formatDateTime(booking.createdAt) + '</div></div>' +
+        '</div>';
+
+      document.getElementById('booking-detail-content').innerHTML = html;
+      openModal('booking-detail-modal');
+    }
+
+    function openStatusModal(id, currentStatus) {
+      document.getElementById('status-booking-id').value = id;
+      document.getElementById('new-booking-status').value = currentStatus;
+      openModal('booking-status-modal');
+    }
+
+    function saveBookingStatus() {
+      var id = document.getElementById('status-booking-id').value;
+      var status = document.getElementById('new-booking-status').value;
+
+      var btn = document.getElementById('status-save-btn');
+      btn.disabled = true;
+      btn.textContent = 'Updating...';
+
+      apiPut('/api/bookings/' + id, { status: status })
+        .then(function(data) {
+          showToast('Booking status updated', 'success');
+          closeModal('booking-status-modal');
+          loadBookings();
+        })
+        .catch(function(err) {
+          showToast(err.error || 'Failed to update status', 'error');
+        })
+        .finally(function() {
+          btn.disabled = false;
+          btn.textContent = 'Update Status';
+        });
+    }
+
+    function cancelBooking(id) {
+      if (!confirm('Are you sure you want to cancel this booking?')) return;
+
+      apiPut('/api/bookings/' + id, { status: 'Cancelled' })
+        .then(function(data) {
+          showToast('Booking cancelled', 'success');
+          loadBookings();
+        })
+        .catch(function(err) {
+          showToast(err.error || 'Failed to cancel booking', 'error');
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      loadBookings();
+
+      document.getElementById('search-input').addEventListener('input', function() {
+        clearTimeout(searchTimeout);
+        var val = this.value;
+        searchTimeout = setTimeout(function() {
+          renderFiltered();
+        }, 300);
+      });
+
+      document.getElementById('status-filter').addEventListener('change', function() {
+        renderFiltered();
+      });
+    });
+  </script>
+</body>
+</html>

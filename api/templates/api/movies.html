@@ -1,0 +1,177 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Browse Movies - CineBook</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar" id="navbar">
+    <div class="container">
+      <div class="nav-brand"><a href="/">CineBook</a></div>
+      <div class="nav-links" id="nav-links">
+        <a href="/">Home</a>
+        <a href="/movies/" class="active">Movies</a>
+        <a href="/my-bookings/" id="nav-my-bookings-link">My Bookings</a>
+      </div>
+      <div id="nav-auth" class="nav-user" style="display:flex; gap:12px;">
+        <a href="/login/" class="btn btn-outline btn-sm">Log In</a>
+        <a href="/register/" class="btn btn-primary btn-sm">Sign Up</a>
+      </div>
+      <div id="nav-user" class="nav-user" style="display:none;">
+        <div class="nav-user-menu">
+          <button class="nav-user-btn" id="nav-user-btn">
+            <span class="avatar"></span>
+            <span class="user-name"></span>
+          </button>
+          <div class="nav-dropdown" id="nav-dropdown">
+            <a href="/profile/">Profile</a>
+            <a href="/my-bookings/">My Bookings</a>
+            <div class="divider"></div>
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+      <button class="nav-mobile-toggle" id="nav-mobile-toggle">&#9776;</button>
+    </div>
+  </nav>
+
+  <div class="page-content">
+    <section class="section">
+      <div class="container">
+        <h1 style="margin-bottom:24px;">Browse Movies</h1>
+
+        <div class="search-filter-bar">
+          <div class="search-bar">
+            <span class="search-icon">&#128269;</span>
+            <input type="text" id="search-input" placeholder="Search movies by title...">
+          </div>
+          <div class="filter-bar">
+            <select id="language-filter">
+              <option value="">All Languages</option>
+              <option value="Hindi">Hindi</option>
+              <option value="English">English</option>
+              <option value="Tamil">Tamil</option>
+              <option value="Telugu">Telugu</option>
+              <option value="Kannada">Kannada</option>
+              <option value="Malayalam">Malayalam</option>
+              <option value="Bengali">Bengali</option>
+              <option value="Marathi">Marathi</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="genre-filters" class="filter-bar" style="margin-bottom:30px;"></div>
+
+        <div id="movies-grid" class="movie-grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>&copy; 2026 CineBook. All rights reserved.</span>
+        <span>Made for movie lovers</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    var genres = ['Action', 'Comedy', 'Sci-Fi', 'Drama', 'Horror', 'Thriller', 'Romance', 'Animation', 'Adventure', 'Fantasy'];
+    var currentGenre = '';
+    var currentLanguage = '';
+    var currentSearch = '';
+    var searchTimeout = null;
+
+    function renderMovieCard(movie) {
+      var posterHtml = movie.poster
+        ? '<img src="' + escapeHtml(movie.poster) + '" alt="' + escapeHtml(movie.title) + '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'"><div class="poster-placeholder" style="display:none;">&#127916;</div>'
+        : '<div class="poster-placeholder">&#127916;</div>';
+      return '<a href="/movie/' + movie._id + '/" class="movie-card">' +
+        '<div class="poster">' + posterHtml +
+        '<div class="poster-overlay"><button class="btn btn-primary btn-sm w-full">View Details</button></div>' +
+        '</div>' +
+        '<div class="card-info">' +
+        '<h3>' + escapeHtml(movie.title) + '</h3>' +
+        '<div class="card-meta">' +
+        '<span class="genre">' + escapeHtml(movie.genre) + '</span>' +
+        (movie.rating ? '<span class="rating">' + escapeHtml(movie.rating) + '</span>' : '') +
+        '</div></div></a>';
+    }
+
+    function renderGenreFilters() {
+      var html = '<button class="btn btn-primary btn-sm genre-btn" data-genre="">All Genres</button>';
+      genres.forEach(function(g) {
+        var cls = g === currentGenre ? 'btn btn-primary btn-sm genre-btn' : 'btn btn-outline btn-sm genre-btn';
+        html += '<button class="' + cls + '" data-genre="' + g + '">' + g + '</button>';
+      });
+      document.getElementById('genre-filters').innerHTML = html;
+      document.querySelectorAll('.genre-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          currentGenre = this.getAttribute('data-genre');
+          document.querySelectorAll('.genre-btn').forEach(function(b) {
+            b.classList.remove('btn-primary');
+            b.classList.add('btn-outline');
+          });
+          this.classList.add('btn-primary');
+          this.classList.remove('btn-outline');
+          loadMovies();
+        });
+      });
+    }
+
+    function loadMovies() {
+      var grid = document.getElementById('movies-grid');
+      grid.innerHTML = renderPageLoader();
+
+      var url = '/api/movies?';
+      if (currentGenre) url += 'genre=' + encodeURIComponent(currentGenre) + '&';
+      if (currentLanguage) url += 'language=' + encodeURIComponent(currentLanguage) + '&';
+      if (currentSearch) url += 'search=' + encodeURIComponent(currentSearch) + '&';
+
+      apiGet(url)
+        .then(function(data) {
+          var movies = data.movies || [];
+          if (movies.length === 0) {
+            grid.innerHTML = '<div class="empty-state"><div class="icon">&#128269;</div><h3>No movies found</h3><p>Try adjusting your filters or search term.</p></div>';
+          } else {
+            grid.innerHTML = movies.map(renderMovieCard).join('');
+          }
+        })
+        .catch(function(err) {
+          grid.innerHTML = '<div class="empty-state"><div class="icon">&#9888;</div><h3>Error loading movies</h3><p>' + escapeHtml(err.error || 'Something went wrong.') + '</p></div>';
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      var urlParams = new URLSearchParams(window.location.search);
+      var genreParam = urlParams.get('genre');
+      if (genreParam) {
+        currentGenre = genreParam;
+      }
+
+      renderGenreFilters();
+      loadMovies();
+
+      document.getElementById('search-input').addEventListener('input', function() {
+        clearTimeout(searchTimeout);
+        var val = this.value;
+        searchTimeout = setTimeout(function() {
+          currentSearch = val.trim();
+          loadMovies();
+        }, 400);
+      });
+
+      document.getElementById('language-filter').addEventListener('change', function() {
+        currentLanguage = this.value;
+        loadMovies();
+      });
+    });
+  </script>
+</body>
+</html>

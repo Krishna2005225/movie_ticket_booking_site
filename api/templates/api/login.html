@@ -1,0 +1,75 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - CineBook</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <a href="/">CineBook</a>
+      </div>
+      <h2>Welcome Back</h2>
+      <p class="auth-subtitle">Log in to your account to continue</p>
+
+      <div class="auth-error" id="login-error"></div>
+
+      <form id="login-form" onsubmit="return handleLogin(event)">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" class="form-control" placeholder="Enter your email" required>
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" class="form-control" placeholder="Enter your password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="login-btn">Log In</button>
+      </form>
+
+      <div class="auth-footer">
+        Don't have an account? <a href="/register/">Sign up</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    if (isLoggedIn()) {
+      window.location.href = '/';
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      var email = document.getElementById('email').value.trim();
+      var password = document.getElementById('password').value;
+      var errorEl = document.getElementById('login-error');
+      var btn = document.getElementById('login-btn');
+
+      errorEl.classList.remove('show');
+      btn.disabled = true;
+      btn.textContent = 'Logging in...';
+
+      apiPost('/api/login', { email: email, password: password })
+        .then(function(data) {
+          saveAuth(data.token, data.user);
+          showToast('Login successful! Redirecting...', 'success');
+          setTimeout(function() {
+            window.location.href = '/';
+          }, 1000);
+        })
+        .catch(function(err) {
+          errorEl.textContent = err.error || 'Login failed. Please check your credentials.';
+          errorEl.classList.add('show');
+          btn.disabled = false;
+          btn.textContent = 'Log In';
+        });
+
+      return false;
+    }
+  </script>
+</body>
+</html>

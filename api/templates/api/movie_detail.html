@@ -1,0 +1,211 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Movie Details - CineBook</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar" id="navbar">
+    <div class="container">
+      <div class="nav-brand"><a href="/">CineBook</a></div>
+      <div class="nav-links" id="nav-links">
+        <a href="/">Home</a>
+        <a href="/movies/">Movies</a>
+        <a href="/my-bookings/" id="nav-my-bookings-link">My Bookings</a>
+      </div>
+      <div id="nav-auth" class="nav-user" style="display:flex; gap:12px;">
+        <a href="/login/" class="btn btn-outline btn-sm">Log In</a>
+        <a href="/register/" class="btn btn-primary btn-sm">Sign Up</a>
+      </div>
+      <div id="nav-user" class="nav-user" style="display:none;">
+        <div class="nav-user-menu">
+          <button class="nav-user-btn" id="nav-user-btn">
+            <span class="avatar"></span>
+            <span class="user-name"></span>
+          </button>
+          <div class="nav-dropdown" id="nav-dropdown">
+            <a href="/profile/">Profile</a>
+            <a href="/my-bookings/">My Bookings</a>
+            <div class="divider"></div>
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+      <button class="nav-mobile-toggle" id="nav-mobile-toggle">&#9776;</button>
+    </div>
+  </nav>
+
+  <div class="page-content">
+    <div id="movie-banner"></div>
+
+    <section class="movie-info-section">
+      <div class="container">
+        <div class="movie-info-grid">
+          <div id="movie-trailer-section">
+            <div class="movie-trailer" id="trailer-container">
+              <div class="movie-trailer-placeholder">Loading trailer...</div>
+            </div>
+          </div>
+          <div id="movie-cast-section">
+            <div class="movie-cast">
+              <h3>Cast &amp; Crew</h3>
+              <div class="cast-list" id="cast-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="showtimes-section">
+      <div class="container">
+        <h2>Available Shows</h2>
+        <div id="shows-container"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-bottom">
+        <span>&copy; 2026 CineBook. All rights reserved.</span>
+        <span>Made for movie lovers</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    var movieId = '{{ movie_id }}';
+
+    function renderBanner(movie) {
+      var bannerStyle = movie.banner
+        ? 'background-image:url(\'' + escapeHtml(movie.banner) + '\')'
+        : (movie.poster ? 'background-image:url(\'' + escapeHtml(movie.poster) + '\')' : 'background:var(--secondary)');
+
+      var posterHtml = movie.poster
+        ? '<img src="' + escapeHtml(movie.poster) + '" alt="' + escapeHtml(movie.title) + '">'
+        : '<div class="poster-placeholder" style="width:220px;aspect-ratio:2/3;">&#127916;</div>';
+
+      var html = '<div class="movie-detail-banner" style="' + bannerStyle + ';">' +
+        '<div class="movie-detail-info">' +
+        '<div class="movie-detail-poster">' + posterHtml + '</div>' +
+        '<div class="movie-detail-text">' +
+        '<h1>' + escapeHtml(movie.title) + '</h1>' +
+        '<div class="movie-detail-meta">' +
+        (movie.rating ? '<span class="badge">&#9733; ' + escapeHtml(movie.rating) + '</span>' : '') +
+        (movie.genre ? '<span>' + escapeHtml(movie.genre) + '</span>' : '') +
+        (movie.language ? '<span>' + escapeHtml(movie.language) + '</span>' : '') +
+        (movie.duration ? '<span>' + escapeHtml(movie.duration) + '</span>' : '') +
+        (movie.releaseDate ? '<span>' + formatDate(movie.releaseDate) + '</span>' : '') +
+        '</div>' +
+        (movie.description ? '<p class="movie-detail-description">' + escapeHtml(movie.description) + '</p>' : '') +
+        '<div class="movie-detail-actions">' +
+        '<a href="#shows-section" class="btn btn-primary">Book Tickets</a>' +
+        (movie.trailer ? '<button class="btn btn-outline" onclick="scrollToTrailer()">Watch Trailer</button>' : '') +
+        '</div></div></div></div>';
+
+      document.getElementById('movie-banner').innerHTML = html;
+      document.title = escapeHtml(movie.title) + ' - CineBook';
+    }
+
+    function renderTrailer(movie) {
+      var container = document.getElementById('trailer-container');
+      if (movie.trailer) {
+        container.innerHTML = embedTrailer(movie.trailer);
+      } else {
+        container.innerHTML = '<div class="movie-trailer-placeholder">No trailer available</div>';
+      }
+    }
+
+    function renderCast(movie) {
+      var castList = document.getElementById('cast-list');
+      if (movie.cast) {
+        var castArr = movie.cast.split(',').map(function(c) { return c.trim(); }).filter(Boolean);
+        castList.innerHTML = castArr.map(function(name) {
+          return '<span class="cast-tag">' + escapeHtml(name) + '</span>';
+        }).join('');
+      } else {
+        castList.innerHTML = '<p class="text-muted">Cast information not available</p>';
+      }
+    }
+
+    function scrollToTrailer() {
+      var el = document.getElementById('trailer-container');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function renderShows(shows) {
+      var container = document.getElementById('shows-container');
+      if (!shows || shows.length === 0) {
+        container.innerHTML = '<div class="empty-state"><div class="icon">&#128197;</div><h3>No shows available</h3><p>There are no upcoming shows for this movie. Check back later.</p></div>';
+        return;
+      }
+
+      var theatreMap = {};
+      shows.forEach(function(show) {
+        var tName = show.theatreName || 'Unknown Theatre';
+        if (!theatreMap[tName]) theatreMap[tName] = {};
+        var dateKey = show.showDate || 'Unknown Date';
+        if (!theatreMap[tName][dateKey]) theatreMap[tName][dateKey] = [];
+        theatreMap[tName][dateKey].push(show);
+      });
+
+      var html = '';
+      Object.keys(theatreMap).forEach(function(theatreName) {
+        html += '<div class="theatre-showtime-group">' +
+          '<div class="theatre-showtime-header">' +
+          '<h3>' + escapeHtml(theatreName) + '</h3></div>';
+
+        var dates = theatreMap[theatreName];
+        Object.keys(dates).sort().forEach(function(dateKey) {
+          html += '<div style="margin-bottom:12px;">' +
+            '<p class="text-muted" style="font-size:0.85rem;margin-bottom:8px;font-weight:600;">' + formatDate(dateKey) + '</p>' +
+            '<div class="showtime-list">';
+
+          dates[dateKey].forEach(function(show) {
+            html += '<a href="/book/' + show._id + '/" class="showtime-chip">' +
+              '<div class="time">' + escapeHtml(show.showTime) + '</div>' +
+              '<div class="price">' + formatPrice(show.ticketPrice) + '</div>' +
+              '</a>';
+          });
+
+          html += '</div></div>';
+        });
+
+        html += '</div>';
+      });
+
+      container.innerHTML = html;
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      if (!movieId) {
+        document.getElementById('movie-banner').innerHTML = '<div class="empty-state" style="padding-top:120px;"><div class="icon">&#9888;</div><h3>Movie not found</h3><p>Invalid movie ID.</p></div>';
+        return;
+      }
+
+      apiGet('/api/movies/' + movieId)
+        .then(function(data) {
+          renderBanner(data.movie);
+          renderTrailer(data.movie);
+          renderCast(data.movie);
+        })
+        .catch(function(err) {
+          document.getElementById('movie-banner').innerHTML = '<div class="empty-state" style="padding-top:120px;"><div class="icon">&#9888;</div><h3>Movie not found</h3><p>' + escapeHtml(err.error || 'Something went wrong.') + '</p></div>';
+        });
+
+      apiGet('/api/shows/movie/' + movieId)
+        .then(function(data) {
+          renderShows(data.shows);
+        })
+        .catch(function() {
+          document.getElementById('shows-container').innerHTML = '<div class="empty-state"><div class="icon">&#9888;</div><h3>Error loading shows</h3><p>Could not load available shows.</p></div>';
+        });
+    });
+  </script>
+</body>
+</html>

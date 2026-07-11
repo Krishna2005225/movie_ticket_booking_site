@@ -1,0 +1,380 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manage Theatres - CineBook Admin</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar" id="navbar">
+    <div class="container">
+      <div class="nav-brand"><a href="/">CineBook</a></div>
+      <div class="nav-links" id="nav-links">
+        <a href="/">Home</a>
+        <a href="/movies/">Movies</a>
+        <a href="/my-bookings/">My Bookings</a>
+      </div>
+      <div id="nav-auth" class="nav-user" style="display:flex; gap:12px;">
+        <a href="/login/" class="btn btn-outline btn-sm">Log In</a>
+        <a href="/register/" class="btn btn-primary btn-sm">Sign Up</a>
+      </div>
+      <div id="nav-user" class="nav-user" style="display:none;">
+        <div class="nav-user-menu">
+          <button class="nav-user-btn" id="nav-user-btn">
+            <span class="avatar"></span>
+            <span class="user-name"></span>
+          </button>
+          <div class="nav-dropdown" id="nav-dropdown">
+            <a href="/profile/">Profile</a>
+            <a href="/my-bookings/">My Bookings</a>
+            <a href="/admin/" id="nav-admin-link" style="display:none;">Admin Dashboard</a>
+            <div class="divider"></div>
+            <button onclick="logout()">Logout</button>
+          </div>
+        </div>
+      </div>
+      <button class="nav-mobile-toggle" id="nav-mobile-toggle">&#9776;</button>
+    </div>
+  </nav>
+
+  <div class="admin-layout">
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <div class="sidebar-nav">
+        <a href="/admin/"><span class="icon">&#9632;</span> Dashboard</a>
+        <a href="/admin/movies/"><span class="icon">&#127916;</span> Movies</a>
+        <a href="/admin/theatres/" class="active"><span class="icon">&#127966;</span> Theatres</a>
+        <a href="/admin/shows/"><span class="icon">&#9200;</span> Shows</a>
+        <a href="/admin/bookings/"><span class="icon">&#128179;</span> Bookings</a>
+        <a href="/admin/users/"><span class="icon">&#128100;</span> Users</a>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="admin-page-header">
+        <h1>Theatre Management</h1>
+        <div class="flex items-center gap-1">
+          <button class="btn btn-outline btn-sm" onclick="toggleSidebarMobile()">&#9776; Menu</button>
+          <button class="btn btn-primary btn-sm" onclick="openAddModal()">+ Add Theatre</button>
+        </div>
+      </div>
+
+      <div class="admin-table-card">
+        <div class="table-wrapper" id="theatres-table-body">
+          <div class="page-loader"><div class="spinner"></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="theatre-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="theatre-modal-title">Add Theatre</h3>
+        <button class="modal-close" onclick="closeModal('theatre-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="theatre-form" onsubmit="return saveTheatre(event)">
+          <input type="hidden" id="theatre-id">
+          <div class="form-group">
+            <label>Theatre Name *</label>
+            <input type="text" id="theatre-name" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label>City *</label>
+            <input type="text" id="theatre-city" class="form-control" required>
+          </div>
+          <div class="form-group">
+            <label>Address</label>
+            <input type="text" id="theatre-address" class="form-control">
+          </div>
+          <div class="form-group">
+            <label>Number of Screens</label>
+            <input type="number" id="theatre-screens" class="form-control" min="1" value="1">
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline btn-sm" onclick="closeModal('theatre-modal')">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="theatre-save-btn" onclick="saveTheatre(event)">Save Theatre</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="screen-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="screen-modal-title">Add Screen</h3>
+        <button class="modal-close" onclick="closeModal('screen-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="screen-form" onsubmit="return saveScreen(event)">
+          <input type="hidden" id="screen-id">
+          <input type="hidden" id="screen-theatreId">
+          <div class="form-group">
+            <label>Screen Name *</label>
+            <input type="text" id="screen-name" class="form-control" required placeholder="e.g. Screen 1">
+          </div>
+          <div class="form-group">
+            <label>Total Seats</label>
+            <input type="number" id="screen-seats" class="form-control" min="1" value="120">
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline btn-sm" onclick="closeModal('screen-modal')">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="screen-save-btn" onclick="saveScreen(event)">Save Screen</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="spinner-overlay" id="spinner-overlay"><div class="spinner"></div></div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    var allTheatres = [];
+
+    function toggleSidebarMobile() {
+      document.getElementById('admin-sidebar').classList.toggle('open');
+    }
+
+    function loadTheatres() {
+      if (!isLoggedIn() || !isAdmin()) {
+        window.location.href = '/login/';
+        return;
+      }
+
+      var container = document.getElementById('theatres-table-body');
+      container.innerHTML = renderPageLoader();
+
+      apiGet('/api/theatres')
+        .then(function(data) {
+          allTheatres = data.theatres || [];
+          renderTable(allTheatres);
+        })
+        .catch(function(err) {
+          container.innerHTML = '<div class="empty-state"><div class="icon">&#9888;</div><h3>Error loading theatres</h3><p>' + escapeHtml(err.error || 'Something went wrong.') + '</p></div>';
+        });
+    }
+
+    function renderTable(theatres) {
+      var container = document.getElementById('theatres-table-body');
+      if (theatres.length === 0) {
+        container.innerHTML = '<div class="empty-state"><div class="icon">&#127966;</div><h3>No theatres found</h3><p>Add your first theatre to get started.</p></div>';
+        return;
+      }
+      var html = '<table class="admin-table"><thead><tr>' +
+        '<th>Name</th><th>City</th><th>Address</th><th>Screens</th><th>Actions</th>' +
+        '</tr></thead><tbody>';
+      theatres.forEach(function(t) {
+        html += '<tr>' +
+          '<td class="font-medium">' + escapeHtml(t.theatreName) + '</td>' +
+          '<td>' + escapeHtml(t.city) + '</td>' +
+          '<td>' + escapeHtml(t.address || '-') + '</td>' +
+          '<td>' + (t.screens || 0) + '</td>' +
+          '<td class="actions">' +
+          '<button class="btn btn-outline btn-sm" onclick="editTheatre(\'' + t._id + '\')">Edit</button>' +
+          '<button class="btn btn-outline btn-sm" onclick="manageScreens(\'' + t._id + '\', \'' + escapeHtml(t.theatreName).replace(/'/g, "\\'") + '\')">Screens</button>' +
+          '<button class="btn btn-danger btn-sm" onclick="deleteTheatre(\'' + t._id + '\', \'' + escapeHtml(t.theatreName).replace(/'/g, "\\'") + '\')">Delete</button>' +
+          '</td></tr>';
+      });
+      html += '</tbody></table>';
+      container.innerHTML = html;
+    }
+
+    function openAddModal() {
+      document.getElementById('theatre-modal-title').textContent = 'Add Theatre';
+      document.getElementById('theatre-id').value = '';
+      document.getElementById('theatre-form').reset();
+      document.getElementById('theatre-screens').value = 1;
+      openModal('theatre-modal');
+    }
+
+    function editTheatre(id) {
+      var theatre = allTheatres.find(function(t) { return t._id === id; });
+      if (!theatre) return;
+
+      document.getElementById('theatre-modal-title').textContent = 'Edit Theatre';
+      document.getElementById('theatre-id').value = theatre._id;
+      document.getElementById('theatre-name').value = theatre.theatreName || '';
+      document.getElementById('theatre-city').value = theatre.city || '';
+      document.getElementById('theatre-address').value = theatre.address || '';
+      document.getElementById('theatre-screens').value = theatre.screens || 1;
+      openModal('theatre-modal');
+    }
+
+    function saveTheatre(e) {
+      if (e) e.preventDefault();
+
+      var id = document.getElementById('theatre-id').value;
+      var payload = {
+        theatreName: document.getElementById('theatre-name').value.trim(),
+        city: document.getElementById('theatre-city').value.trim(),
+        address: document.getElementById('theatre-address').value.trim(),
+        screens: parseInt(document.getElementById('theatre-screens').value) || 1
+      };
+
+      if (!payload.theatreName || !payload.city) {
+        showToast('Theatre name and city are required', 'error');
+        return false;
+      }
+
+      var btn = document.getElementById('theatre-save-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      var promise = id
+        ? apiPut('/api/theatres/' + id, payload)
+        : apiPost('/api/theatres', payload);
+
+      promise
+        .then(function(data) {
+          showToast(id ? 'Theatre updated successfully' : 'Theatre added successfully', 'success');
+          closeModal('theatre-modal');
+          loadTheatres();
+        })
+        .catch(function(err) {
+          showToast(err.error || 'Failed to save theatre', 'error');
+        })
+        .finally(function() {
+          btn.disabled = false;
+          btn.textContent = 'Save Theatre';
+        });
+
+      return false;
+    }
+
+    function deleteTheatre(id, name) {
+      if (!confirm('Are you sure you want to delete "' + name + '"? All associated screens will also be deleted.')) return;
+
+      apiDelete('/api/theatres/' + id)
+        .then(function(data) {
+          showToast('Theatre deleted successfully', 'success');
+          loadTheatres();
+        })
+        .catch(function(err) {
+          showToast(err.error || 'Failed to delete theatre', 'error');
+        });
+    }
+
+    // ==================== SCREEN MANAGEMENT ====================
+
+    function manageScreens(theatreId, theatreName) {
+      var container = document.getElementById('theatres-table-body');
+      container.innerHTML = renderPageLoader();
+
+      var headerHtml = '<div style="padding:16px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">' +
+        '<div><button class="btn btn-ghost btn-sm" onclick="loadTheatres()">&#8592; Back to Theatres</button></div>' +
+        '<div><h3 style="font-size:1rem;">Screens for ' + escapeHtml(theatreName) + '</h3></div>' +
+        '<div><button class="btn btn-primary btn-sm" onclick="openAddScreen(\'' + theatreId + '\')">+ Add Screen</button></div>' +
+        '</div>';
+
+      apiGet('/api/screens?theatreId=' + theatreId)
+        .then(function(data) {
+          var screens = data.screens || [];
+          if (screens.length === 0) {
+            container.innerHTML = headerHtml + '<div class="empty-state"><div class="icon">&#9632;</div><h3>No screens found</h3><p>Add a screen for this theatre.</p></div>';
+            return;
+          }
+          var tableHtml = '<table class="admin-table"><thead><tr>' +
+            '<th>Screen Name</th><th>Total Seats</th><th>Actions</th>' +
+            '</tr></thead><tbody>';
+          screens.forEach(function(s) {
+            tableHtml += '<tr>' +
+              '<td class="font-medium">' + escapeHtml(s.screenName) + '</td>' +
+              '<td>' + s.totalSeats + '</td>' +
+              '<td class="actions">' +
+              '<button class="btn btn-outline btn-sm" onclick="editScreen(\'' + s._id + '\', \'' + theatreId + '\', \'' + escapeHtml(s.screenName).replace(/'/g, "\\'") + '\', ' + s.totalSeats + ')">Edit</button>' +
+              '<button class="btn btn-danger btn-sm" onclick="deleteScreen(\'' + s._id + '\', \'' + theatreId + '\', \'' + theatreName.replace(/'/g, "\\'") + '\', \'' + escapeHtml(s.screenName).replace(/'/g, "\\'") + '\')">Delete</button>' +
+              '</td></tr>';
+          });
+          tableHtml += '</tbody></table>';
+          container.innerHTML = headerHtml + '<div class="table-wrapper">' + tableHtml + '</div>';
+        })
+        .catch(function(err) {
+          container.innerHTML = headerHtml + '<div class="empty-state"><div class="icon">&#9888;</div><h3>Error loading screens</h3><p>' + escapeHtml(err.error || 'Something went wrong.') + '</p></div>';
+        });
+    }
+
+    function openAddScreen(theatreId) {
+      document.getElementById('screen-modal-title').textContent = 'Add Screen';
+      document.getElementById('screen-id').value = '';
+      document.getElementById('screen-theatreId').value = theatreId;
+      document.getElementById('screen-name').value = '';
+      document.getElementById('screen-seats').value = 120;
+      openModal('screen-modal');
+    }
+
+    function editScreen(screenId, theatreId, name, seats) {
+      document.getElementById('screen-modal-title').textContent = 'Edit Screen';
+      document.getElementById('screen-id').value = screenId;
+      document.getElementById('screen-theatreId').value = theatreId;
+      document.getElementById('screen-name').value = name;
+      document.getElementById('screen-seats').value = seats;
+      openModal('screen-modal');
+    }
+
+    function saveScreen(e) {
+      if (e) e.preventDefault();
+
+      var id = document.getElementById('screen-id').value;
+      var theatreId = document.getElementById('screen-theatreId').value;
+      var payload = {
+        theatreId: theatreId,
+        screenName: document.getElementById('screen-name').value.trim(),
+        totalSeats: parseInt(document.getElementById('screen-seats').value) || 120
+      };
+
+      if (!payload.screenName) {
+        showToast('Screen name is required', 'error');
+        return false;
+      }
+
+      var btn = document.getElementById('screen-save-btn');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+
+      var promise = id
+        ? apiPut('/api/screens/' + id, payload)
+        : apiPost('/api/screens', payload);
+
+      promise
+        .then(function(data) {
+          showToast(id ? 'Screen updated successfully' : 'Screen added successfully', 'success');
+          closeModal('screen-modal');
+          var theatre = allTheatres.find(function(t) { return t._id === theatreId; });
+          var name = theatre ? theatre.theatreName : '';
+          manageScreens(theatreId, name);
+        })
+        .catch(function(err) {
+          showToast(err.error || 'Failed to save screen', 'error');
+        })
+        .finally(function() {
+          btn.disabled = false;
+          btn.textContent = 'Save Screen';
+        });
+
+      return false;
+    }
+
+    function deleteScreen(screenId, theatreId, theatreName, screenName) {
+      if (!confirm('Are you sure you want to delete "' + screenName + '"?')) return;
+
+      apiDelete('/api/screens/' + screenId)
+        .then(function(data) {
+          showToast('Screen deleted successfully', 'success');
+          manageScreens(theatreId, theatreName);
+        })
+        .catch(function(err) {
+          showToast(err.error || 'Failed to delete screen', 'error');
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      loadTheatres();
+    });
+  </script>
+</body>
+</html>
